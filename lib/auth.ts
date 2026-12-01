@@ -17,12 +17,21 @@ const nextAuthOptions = NextAuth({
   trustHost: true,
   callbacks: {
     // ... same as before
-    async jwt({ token }) {
+    async jwt({ token, profile }) {
       if (token.email) {
         try {
-          const [dbUser] = await db.select().from(users).where(eq(users.email, token.email)).limit(1);
-          if (dbUser) token.userId = dbUser.id;
-        } catch (error) {}
+          let [dbUser] = await db.select().from(users).where(eq(users.email, token.email)).limit(1);
+          if (!dbUser) {
+            [dbUser] = await db.insert(users).values({
+              email: token.email,
+              name: token.name ?? profile?.name,
+              image: token.picture ?? profile?.picture,
+            }).returning();
+          }
+          token.userId = dbUser.id;
+        } catch (error) {
+          console.error("Failed to sync authenticated user", error);
+        }
       }
       return token;
     },
